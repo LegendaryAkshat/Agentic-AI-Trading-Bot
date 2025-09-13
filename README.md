@@ -48,3 +48,5 @@ Dashboard & Monitoring
 - Fetches posts from relevant subreddits
 - Filters by keywords/tickers
 - Saves results to JSON for sentiment analysis
+
+![Architecture Overview](https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot/blob/master/pictures/Architecture_overview.png?raw=true)
