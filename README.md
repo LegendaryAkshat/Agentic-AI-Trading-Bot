@@ -42,7 +42,9 @@ Dashboard & Monitoring
 
 14. Acknowledgements
 
-![Extract Metrics Screenshot](https://raw.githubusercontent.com/LegendaryAkshat/LangChain-PDF-Chatbot-OpenAI/main/Screenshots/extract_metrics.png)
+
+
+![Extract Metrics Screenshot]([https://raw.githubusercontent.com/LegendaryAkshat/LangChain-PDF-Chatbot-OpenAI/main/Screenshots/extract_metrics.png](https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot/blob/master/pictures/Architecture_overview.png))
 
 
 1 The Reddit Ingestion Script for AI Trading Bot
