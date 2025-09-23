@@ -97,7 +97,8 @@ Agentic-AI-Trading-Bot/
 git clone https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot.git
 cd Agentic-AI-Trading-Bot
 
-Create a virtual environment
+
+2. **Create a virtual environment**
 
 python3 -m venv ai-bot-env
 source ai-bot-env/bin/activate
