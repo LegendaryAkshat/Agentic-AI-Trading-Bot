@@ -27,3 +27,10 @@ This repository is designed as a **portfolio / research project** demonstrating 
    - Prediction Models / Backtesting  
    - Execution  
    - Dashboard & Monitoring  
+
+
+---
+
+## 🏗️ Architecture
+
+![Architecture Overview](https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot/blob/master/pictures/Architecture_overview.png?raw=true)
