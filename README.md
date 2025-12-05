@@ -101,7 +101,7 @@ Agentic-AI-Trading-Bot/
 1. **Clone the repo**
    ```bash
    git clone https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot.git
-   cd Agentic-AI-Trading-Bot-with-LLM-reasoning-sentiment
+   cd Agentic-AI-Trading-Bot-with-LLM-reasoning-sentimen
 
 
 
