@@ -18,15 +18,19 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class ArchiveError(ValueError):
+    pass
+
+
 def get(url, headers=None):
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.netloc != HOST:
-        raise ValueError("Unexpected archive download host")
+        raise ArchiveError("Unexpected archive download host")
     try:
         with build_opener(NoRedirect()).open(Request(url, headers=headers or {}), timeout=60) as response:
             return response.read()
     except URLError as exc:
-        raise ValueError(f"Archive request failed ({getattr(exc, 'code', 'network error')})") from None
+        raise ArchiveError(f"Archive request failed ({getattr(exc, 'code', 'network error')})") from None
 
 
 def signals(csv_text):
@@ -58,16 +62,22 @@ def main():
     key = os.getenv("HF_DATA_API_KEY")
     if not key:
         raise SystemExit("Set HF_DATA_API_KEY to enable the public signal runner")
+    stage = "requesting the download token"
     try:
         token = json.loads(get(
             f"https://{HOST}/v1/download-token/AAPL?timeframe=daily&format=csv&version=clean",
             {"X-API-Key": key},
         ))
-        rows = signals(get(token["url"]).decode("utf-8-sig"))
+        stage = "downloading the archive"
+        archive = get(token["url"])
+        stage = "reading daily bars"
+        rows = signals(archive.decode("utf-8-sig"))
         output = {"symbol": "AAPL", "last_run_utc": datetime.now(timezone.utc).isoformat(), "signals": rows}
         Path("public-signals.json").write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
+    except ArchiveError as exc:
+        raise SystemExit(f"AAPL archive failed while {stage}: {exc}") from None
     except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
-        raise SystemExit("Could not generate the signal log. Check the API key and archive response.") from None
+        raise SystemExit(f"AAPL archive failed while {stage}: {type(exc).__name__}") from None
 
 
 if __name__ == "__main__":
