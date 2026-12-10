@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AAPL Paper Trading Lab | LegendaryAkshat</title>
+  <link rel="stylesheet" href="lab.css">
+  <script defer src="lab.js"></script>
+</head>
+<body>
+<main>
+  <nav aria-label="Project links"><a href="https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot">LegendaryAkshat / GitHub ↗</a></nav>
+  <header>
+    <p class="label">SYNTHETIC AAPL REPLAY</p>
+    <h1>Paper Trading Lab</h1>
+    <p>Follow a sentiment signal from quote to fill, then see how execution costs change the result.</p>
+  </header>
+  <section class="panel control" aria-label="Replay settings">
+    <label for="cost">Execution cost per fill <output id="cost-value" for="cost">10 bps</output></label>
+    <input type="range" id="cost" min="0" max="50" value="10" disabled>
+    <small>10 bps = 0.10% per fill. The replay starts with $1,000 and can hold one share.</small>
+  </section>
+  <dl id="stats" aria-live="polite"></dl>
+  <section class="panel chart">
+    <h2>Equity and simulated fills</h2>
+    <p class="legend"><span>● Selected cost</span><span>┄ Zero cost</span><span>▲ Buy</span><span>▼ Sell</span></p>
+    <canvas id="chart" role="img" aria-label="Simulated account equity compared with the same replay at zero cost. Trades are listed below."></canvas>
+    <p id="status" role="status">Loading sample replay…</p>
+  </section>
+  <section class="panel">
+    <h2>Fill ledger</h2>
+    <div class="scroll"><table><thead><tr><th>Side</th><th>Shares</th><th>Signal (UTC)</th><th>Fill (UTC)</th><th>Fill price</th></tr></thead><tbody id="fills"></tbody></table></div>
+  </section>
+  <section class="panel">
+    <h2>How the project works</h2>
+    <p>This browser demo uses bundled synthetic quotes and fixed sentiment rules. A score of at least 1.5 signals buy, and at most 0.5 signals sell. Eligible orders fill at the next sample quote. The full Python project uses XGBoost, Alpaca paper trading and a SQLite order ledger.</p>
+    <a href="https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot#compare-an-aapl-challenger">Read the model comparison ↗</a>
+  </section>
+</main>
+</body>
+</html>
