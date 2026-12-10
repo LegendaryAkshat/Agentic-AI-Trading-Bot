@@ -3,7 +3,6 @@ import argparse
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import json
-import os
 from pathlib import Path
 import re
 
@@ -14,7 +13,7 @@ import requests
 from alpaca_paper import AlpacaPaper
 from market.alpaca_refresh import DATA_URL
 from models.xgboost_model import train
-from sentiment.llm_analyzer import analyze_text
+from sentiment.providers import scorer_for
 
 
 def pages(headers, path, params):
@@ -61,6 +60,7 @@ def main():
     parser.add_argument("--symbol", default="AAPL")
     parser.add_argument("--days", type=int, default=60)
     parser.add_argument("--feed", choices=("iex", "sip"), default="iex")
+    parser.add_argument("--sentiment", choices=("openai", "vader"), default="openai")
     parser.add_argument("--output-dir", type=Path, default=Path("runtime"))
     args = parser.parse_args()
     symbol = args.symbol.upper()
@@ -69,8 +69,7 @@ def main():
     load_dotenv(Path(__file__).resolve().with_name(".env"))
     try:
         broker = AlpacaPaper()
-        if not os.getenv("OPENAI_API_KEY"):
-            raise ValueError("Set OPENAI_API_KEY in the repo .env")
+        score = scorer_for(args.sentiment)
         end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
         start = end - timedelta(days=args.days)
         interval = {"symbols": symbol, "start": start.isoformat(), "end": end.isoformat()}
@@ -82,14 +81,14 @@ def main():
         }) for article in page["news"]}
         # Some providers return intervals by start time, so explicitly exclude unfinished bars.
         bars = [bar for bar in bars if datetime.fromisoformat(bar["t"]) + timedelta(hours=1) <= end]
-        frame = pd.DataFrame(build_rows(bars, news.values(), analyze_text, .002))
+        frame = pd.DataFrame(build_rows(bars, news.values(), score, .002))
         if frame.empty:
             raise ValueError("Alpaca returned no consecutive hourly bars")
         args.output_dir.mkdir(parents=True, exist_ok=True)
         stem = args.output_dir / f"{symbol.lower()}-xgb"
         frame.assign(ticker=symbol).to_csv(stem.with_suffix(".csv"), index=False)
         staged = stem.with_suffix(".tmp.json")
-        metrics = train(frame, staged)
+        metrics = train(frame, staged, sentiment_provider=args.sentiment)
         staged.replace(stem.with_suffix(".json"))
         print(json.dumps(metrics, indent=2))
     except (OSError, ValueError, KeyError, requests.RequestException) as exc:

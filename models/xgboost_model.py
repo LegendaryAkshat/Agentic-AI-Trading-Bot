@@ -19,7 +19,7 @@ def feature_matrix(frame):
     return features
 
 
-def train(frame, path):
+def train(frame, path, *, sentiment_provider=None):
     frame = frame.copy()
     frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True, format="ISO8601")
     frame["label_end"] = pd.to_datetime(frame["label_end"], utc=True, format="ISO8601")
@@ -37,7 +37,7 @@ def train(frame, path):
     model = XGBClassifier(n_estimators=100, max_depth=3, random_state=42, n_jobs=1)
     model.fit(feature_matrix(training), training.label.map(labels))
     accuracy = model.score(feature_matrix(validation), validation.label.map(labels))
-    model.get_booster().set_attr(validation_start=cutoff.isoformat())
+    model.get_booster().set_attr(validation_start=cutoff.isoformat(), sentiment_provider=sentiment_provider)
     model.save_model(path)
     return {"train_rows": len(training), "validation_rows": len(validation), "accuracy": float(accuracy),
             "validation_start": cutoff.isoformat()}

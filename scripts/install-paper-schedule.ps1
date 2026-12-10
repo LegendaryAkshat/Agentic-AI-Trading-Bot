@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$Quantity,
     [ValidateRange(1,60)][int]$IntervalMinutes = 5,
     [ValidateSet('iex','sip')][string]$Feed = 'iex',
+    [ValidateSet('openai','vader')][string]$Sentiment = 'openai',
     [switch]$Submit
 )
 $ErrorActionPreference = 'Stop'
@@ -17,10 +18,10 @@ if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
     throw "Task already exists. Unregister $taskName before replacing its configuration."
 }
 
-& $python $runner --model $modelPath --symbols $Symbols --quantity $Quantity --feed $Feed --directory $runtime --check
+& $python $runner --model $modelPath --symbols $Symbols --quantity $Quantity --feed $Feed --directory $runtime --sentiment $Sentiment --check
 if ($LASTEXITCODE -ne 0) { throw 'Account and data preflight failed. The task was not registered.' }
 
-$arguments = '"{0}" --model "{1}" --symbols {2} --quantity {3} --feed {4} --directory "{5}"' -f $runner,$modelPath,$Symbols,$Quantity,$Feed,$runtime
+$arguments = '"{0}" --model "{1}" --symbols {2} --quantity {3} --feed {4} --directory "{5}" --sentiment {6}' -f $runner,$modelPath,$Symbols,$Quantity,$Feed,$runtime,$Sentiment
 if ($Submit) { $arguments += ' --submit' }
 $action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes) -RepetitionDuration (New-TimeSpan -Days 3650)

@@ -182,3 +182,8 @@ uses hourly closes as a proxy for the quote midpoint observed by the scheduled
 runner. The hourly validation score does not measure execution performance at
 the scheduler's five-minute cadence. Training writes its dataset and model to
 the ignored runtime directory.
+
+For local sentiment scoring without OpenAI credits, train with
+`--sentiment vader` and pass `-Sentiment vader` to the Windows installer.
+For a manual scheduled preflight use `--sentiment vader`. The model records
+its training provider so the runner can reject mismatched inputs.

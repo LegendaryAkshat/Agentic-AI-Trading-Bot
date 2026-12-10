@@ -3,7 +3,6 @@ import argparse
 from contextlib import closing
 import json
 import logging
-import os
 from pathlib import Path
 import re
 import sqlite3
@@ -15,10 +14,10 @@ from alpaca_strategy import execute_signals
 from broker_ledger import OrderLedger
 from main import model_signals
 from market.alpaca_refresh import refresh_quotes
-from sentiment.llm_analyzer import analyze_text
+from sentiment.providers import scorer_for
 
 
-def cycle(args, broker):
+def cycle(args, broker, score):
     account = broker.request("GET", "/account")
     if account.get("trading_blocked"):
         raise ValueError("Alpaca has blocked trading on this account")
@@ -26,7 +25,7 @@ def cycle(args, broker):
     report = {"mode": "alpaca-strategy", "orders": ledger.sync(), "decisions": []}
     if not broker.request("GET", "/clock")["is_open"] and not args.check:
         return report
-    quotes = refresh_quotes(broker.headers, set(args.symbols), analyze_text, feed=args.feed)
+    quotes = refresh_quotes(broker.headers, set(args.symbols), score, feed=args.feed)
     if quotes:
         report["decisions"] = execute_signals(
             broker, quotes, model_signals(quotes, args.model), set(args.symbols),
@@ -50,6 +49,7 @@ def main():
     parser.add_argument("--symbols", required=True, help="Comma-separated US equity symbols")
     parser.add_argument("--quantity", required=True, type=int)
     parser.add_argument("--feed", choices=("iex", "sip"), default="iex")
+    parser.add_argument("--sentiment", choices=("openai", "vader"), default="openai")
     parser.add_argument("--directory", type=Path, default=Path("runtime"))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Verify account and data access without placing orders")
@@ -61,17 +61,23 @@ def main():
     load_dotenv(Path(__file__).resolve().with_name(".env"))
     try:
         broker = AlpacaPaper()
-        if not os.getenv("OPENAI_API_KEY"):
-            raise ValueError("Set OPENAI_API_KEY in the repo .env")
+        score = scorer_for(args.sentiment)
         if not args.model.is_file():
             raise ValueError(f"Trained model file not found: {args.model}")
+        from xgboost import XGBClassifier
+
+        model = XGBClassifier(n_jobs=1)
+        model.load_model(args.model)
+        provider = model.get_booster().attr("sentiment_provider")
+        if provider and provider != args.sentiment:
+            raise ValueError(f"Model expects the {provider} sentiment provider")
         args.directory.mkdir(parents=True, exist_ok=True)
         logging.basicConfig(filename=args.directory / "scheduler.log", level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")
         # Serialize scheduled and manually launched cycles sharing this directory.
         with closing(sqlite3.connect(args.directory / "cycle-lock.sqlite3", timeout=0)) as lock:
             lock.execute("BEGIN EXCLUSIVE")
-            report = cycle(args, broker)
+            report = cycle(args, broker, score)
             target = args.directory / "broker-report.json"
             staged = target.with_suffix(".tmp")
             staged.write_text(json.dumps(report, indent=2), encoding="utf-8")

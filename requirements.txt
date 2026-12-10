@@ -8,3 +8,4 @@ scikit-learn
 pandas>=2
 xgboost
 streamlit
+vaderSentiment==3.3.2
