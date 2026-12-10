@@ -11,10 +11,23 @@
 <main>
   <nav aria-label="Project links"><a href="https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot">LegendaryAkshat / GitHub ↗</a></nav>
   <header>
-    <p class="label">SYNTHETIC AAPL REPLAY</p>
+    <p class="label">AAPL MARKET WATCH &amp; STRATEGY REPLAY</p>
     <h1>Paper Trading Lab</h1>
-    <p>Follow a sentiment signal from quote to fill, then see how execution costs change the result.</p>
+    <p>Watch AAPL market prices, then explore how a sentiment strategy reacts to quotes and execution costs.</p>
   </header>
+  <section class="panel" aria-labelledby="market-title">
+    <h2 id="market-title">AAPL market watch</h2>
+    <p>Market prices from TradingView. Quotes may be delayed. The chart updates independently of the paper-trading replay below.</p>
+    <div class="tradingview-widget-container market-chart">
+      <div class="tradingview-widget-container__widget"></div>
+      <div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/symbols/NASDAQ-AAPL/" target="_blank" rel="noopener nofollow">AAPL chart</a> by TradingView</div>
+      <script async src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js">
+        {"symbol":"NASDAQ:AAPL","interval":"5","timezone":"America/New_York","theme":"dark","style":"1","locale":"en","allow_symbol_change":false,"hide_side_toolbar":true,"save_image":false,"autosize":true}
+      </script>
+    </div>
+  </section>
+  <h2 class="replay-title">Sample strategy replay</h2>
+  <p class="replay-note">The slider, equity curve, and fills below use bundled synthetic AAPL quotes.</p>
   <section class="panel control" aria-label="Replay settings">
     <label for="cost">Execution cost per fill <output id="cost-value" for="cost">10 bps</output></label>
     <input type="range" id="cost" min="0" max="50" value="10" disabled>

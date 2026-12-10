@@ -28,3 +28,9 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}
 th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}
 th{color:var(--muted)}
 @media(max-width:580px){dl{grid-template-columns:repeat(2,1fr)}canvas{height:235px}header{margin-top:30px}}
+
+.market-chart{height:clamp(330px,54vh,510px);min-width:0}
+.market-chart .tradingview-widget-container__widget{height:calc(100% - 26px)}
+.tradingview-widget-copyright{font-size:.8rem;margin-top:4px}
+.replay-title{margin:34px 0 4px}
+.replay-note{margin:0;color:var(--muted)}
