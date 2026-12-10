@@ -164,3 +164,21 @@ while this Windows user is signed in and the machine is available. It reconciles
 outstanding orders even when the market is closed. The task writes its report
 and cycle log to the ignored runtime directory. To remove the task, use
 Unregister-ScheduledTask -TaskName Agentic-AI-Trading-Bot-Paper.
+
+### Train the AAPL model from Alpaca history
+
+```powershell
+python train_alpaca.py --symbol AAPL
+python scheduled_paper.py --model runtime/aapl-xgb.json --symbols AAPL --quantity 1 --check
+.\scripts\install-paper-schedule.ps1 -Model runtime/aapl-xgb.json -Symbols AAPL -Quantity 1 -Submit
+```
+
+Training pulls 60 days of split-adjusted hourly bars and historical news using
+the configured paper credentials. It scores up to five stories available by
+each bar's closing time and caches repeated summaries for that run. The label
+is the following hour's return, with a neutral band of ±0.2%. A chronological
+split keeps labels that reach the validation period out of training. Training
+uses hourly closes as a proxy for the quote midpoint observed by the scheduled
+runner. The hourly validation score does not measure execution performance at
+the scheduler's five-minute cadence. Training writes its dataset and model to
+the ignored runtime directory.
