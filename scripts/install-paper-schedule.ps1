@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $modelPath = (Resolve-Path -LiteralPath $Model).Path
-$python = (Get-Command python -CommandType Application).Source
+$python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
 $runner = Join-Path $root 'scheduled_paper.py'
 $runtime = Join-Path $root 'runtime'
 $taskName = 'Agentic-AI-Trading-Bot-Paper'
