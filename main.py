@@ -31,9 +31,21 @@ def publish_report(report, output):
         print(payload, end="")
 
 
+def model_signals(quotes, model):
+    import pandas as pd
+    from models.xgboost_model import predict
+
+    frame = pd.DataFrame({
+        "timestamp": [q.time.isoformat() for q in quotes],
+        "price": [float(q.price) for q in quotes],
+        "avg_sentiment": [float(q.sentiment) for q in quotes],
+    })
+    return predict(frame, model)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", nargs="?", default="paper", choices=("paper", "backtest", "sentiment", "broker-status", "broker-order"))
+    parser.add_argument("mode", nargs="?", default="paper", choices=("paper", "backtest", "sentiment", "broker-status", "broker-order", "broker-run"))
     parser.add_argument("--input", type=Path, help="Feature CSV. Paper mode builds from saved inputs by default.")
     parser.add_argument("--output", type=Path, help="Write JSON report to this file instead of stdout")
     parser.add_argument("--cash", type=Decimal, default=Decimal("10000"))
@@ -45,6 +57,9 @@ def main():
     parser.add_argument("--side", choices=("buy", "sell"))
     parser.add_argument("--quantity", type=int)
     parser.add_argument("--order-id")
+    parser.add_argument("--allow-symbol", action="append", default=[])
+    parser.add_argument("--max-age-seconds", type=int, default=300)
+    parser.add_argument("--submit", action="store_true", help="Submit strategy orders to Alpaca paper")
     args = parser.parse_args()
     if args.mode.startswith("broker-"):
         from dotenv import load_dotenv
@@ -53,12 +68,26 @@ def main():
 
         if args.mode == "broker-order" and not all((args.symbol, args.side, args.quantity, args.order_id)):
             parser.error("broker-order requires --symbol, --side, --quantity and --order-id")
+        if args.mode == "broker-run" and not all((args.input, args.model, args.quantity, args.allow_symbol)):
+            parser.error("broker-run requires --input, --model, --quantity and --allow-symbol")
         try:
             load_dotenv()
             broker = AlpacaPaper()
-            result = broker.status() if args.mode == "broker-status" else broker.order(
-                args.symbol.upper(), args.side, args.quantity, args.order_id
-            )
+            if args.mode == "broker-run":
+                from alpaca_strategy import execute_signals
+
+                quotes = read_quotes(args.input)
+                if len({q.ticker for q in quotes}) != len(quotes):
+                    raise ValueError("broker-run requires a single current quote per ticker")
+                result = {"mode": "alpaca-strategy", "decisions": execute_signals(
+                    broker, quotes, model_signals(quotes, args.model),
+                    {symbol.upper() for symbol in args.allow_symbol}, args.quantity,
+                    args.max_age_seconds, submit=args.submit
+                )}
+            elif args.mode == "broker-status":
+                result = broker.status()
+            else:
+                result = broker.order(args.symbol.upper(), args.side, args.quantity, args.order_id)
             publish_report(result, args.output)
         except (OSError, ValueError, RequestException) as exc:
             parser.error(str(exc))
@@ -90,15 +119,7 @@ def main():
             raise ValueError("Paper mode expects a single snapshot per ticker. Use backtest for history.")
         strategy = "sentiment-v1"
         if args.model:
-            import pandas as pd
-            from models.xgboost_model import predict
-
-            frame = pd.DataFrame({
-                "timestamp": [q.time.isoformat() for q in quotes],
-                "price": [float(q.price) for q in quotes],
-                "avg_sentiment": [float(q.sentiment) for q in quotes],
-            })
-            signals = predict(frame, args.model)
+            signals = model_signals(quotes, args.model)
             quotes = [replace(q, signal=signal) for q, signal in zip(quotes, signals, strict=True)]
             strategy = sha256(args.model.read_bytes()).hexdigest()
         settings = (args.cash, args.max_position, args.cost_bps)
