@@ -43,7 +43,7 @@ def read_quotes(path):
     return sorted(quotes, key=lambda quote: (quote.time, quote.ticker))
 
 
-def simulate(quotes, initial_cash, max_position, cost_bps, *, replay=False):
+def simulate(quotes, initial_cash, max_position, cost_bps, *, replay=False, max_shares=None):
     if not all(value.is_finite() for value in (initial_cash, max_position, cost_bps)):
         raise ValueError("Simulation settings must be finite")
     if initial_cash < CENT or initial_cash % CENT or not 0 < max_position <= 1 or not 0 <= cost_bps < 10000:
@@ -74,6 +74,8 @@ def simulate(quotes, initial_cash, max_position, cost_bps, *, replay=False):
                 fill = (quote.price * (1 + cost)).quantize(CENT, rounding=ROUND_CEILING)
                 room = max(Decimal(0), equity() * max_position - held * quote.price)
                 quantity = int(min(cash, room) // fill)
+                if max_shares is not None:
+                    quantity = min(quantity, max(0, max_shares - held))
                 if quantity:
                     positions[ticker] = held + quantity
                     cash -= quantity * fill
