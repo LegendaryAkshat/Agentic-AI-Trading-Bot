@@ -187,3 +187,19 @@ For local sentiment scoring without OpenAI credits, train with
 `--sentiment vader` and pass `-Sentiment vader` to the Windows installer.
 For a manual scheduled preflight use `--sentiment vader`. The model records
 its training provider so the runner can reject mismatched inputs.
+
+### Compare an AAPL challenger
+
+Run `python compare_aapl.py` after training. It selects XGBoost settings using
+four expanding training folds before the incumbent's validation cutoff. The
+same held-out quotes are then replayed for both models with one share maximum,
+a 1,000 starting balance, and 10 bps adverse execution cost per fill. Signals
+fill at the next observed price. An overnight gap can separate observations.
+The report marks open positions at the last price.
+
+On the December 10, 2026 comparison, the 62-row holdout showed 41.9% accuracy,
+0.347 macro F1, and +0.407% simulated return for the candidate. The incumbent
+scored 30.6%, 0.288, and -0.311%, respectively. This is one short hourly
+holdout. Returns do not measure the scheduled five-minute execution results.
+The candidate is written to the ignored runtime folder without replacing the
+incumbent model.
