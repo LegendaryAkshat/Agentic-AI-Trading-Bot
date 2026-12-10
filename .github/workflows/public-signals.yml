@@ -1,0 +1,34 @@
+name: Public AAPL signals
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * 2-6"
+permissions:
+  contents: write
+concurrency:
+  group: public-aapl-signals
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    env:
+      HF_DATA_API_KEY: ${{ secrets.HF_DATA_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Evaluate the latest completed archive sessions
+        if: env.HF_DATA_API_KEY != '' || github.event_name == 'workflow_dispatch'
+        run: python scripts/public_signals.py
+      - name: Publish the public snapshot
+        if: env.HF_DATA_API_KEY != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree=$(printf '100644 blob %s\tpublic-signals.json\n' "$(git hash-object -w public-signals.json)" | git mktree)
+          parent=()
+          if git fetch origin refs/heads/public-signals; then
+            parent=(-p FETCH_HEAD)
+          fi
+          git config user.name LegendaryAkshat
+          git config user.email 47733840+LegendaryAkshat@users.noreply.github.com
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Update public AAPL signal snapshot")
+          git push origin "$commit:refs/heads/public-signals"

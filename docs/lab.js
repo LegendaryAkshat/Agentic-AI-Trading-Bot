@@ -86,3 +86,32 @@ fetch("replay.json").then(response => {
   new ResizeObserver(() => chart(reports[Number(slider.value)])).observe(canvas);
   update();
 }).catch(() => { byId("status").textContent = "Could not load the sample replay. Refresh to try again."; });
+
+async function refreshSignals() {
+  const status = byId("signal-status");
+  try {
+    const url = "https://raw.githubusercontent.com/LegendaryAkshat/Agentic-AI-Trading-Bot/public-signals/public-signals.json";
+    const response = await fetch(url, { cache: "no-store" });
+    if (response.status === 404) {
+      status.textContent = "Last run: none published yet. The research feed is awaiting activation.";
+      return;
+    }
+    if (!response.ok) throw Error("Signal source unavailable");
+    const log = await response.json();
+    if (log.symbol !== "AAPL" || !log.signals.length) throw Error("Invalid signal log");
+    const run = new Date(log.last_run_utc);
+    const ago = Date.now() - run.getTime();
+    status.textContent = "Last successful run: " + run.toISOString().replace("T", " ").slice(0, 16) +
+      " UTC · Latest market session: " + log.signals[0].session +
+      (ago > 4 * 86400000 ? " · Update overdue" : "");
+    byId("signals").replaceChildren(...log.signals.map(signal => {
+      const row = document.createElement("tr");
+      row.append(...[signal.session, signal.signal, currency.format(signal.close)].map(value => element("td", value)));
+      return row;
+    }));
+    byId("signal-table").hidden = false;
+  } catch {
+    status.textContent = "The public signal log could not be loaded.";
+  }
+}
+refreshSignals();

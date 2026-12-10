@@ -26,6 +26,13 @@
       </script>
     </div>
   </section>
+  <section class="panel" aria-labelledby="signals-title">
+    <h2 id="signals-title">AAPL research signal log</h2>
+    <p>BUY, SELL, or HOLD from a daily educational rule using real historical closes. The rule compares each close with the previous five sessions. It is separate from the private XGBoost runner.</p>
+    <p id="signal-status" role="status">Checking the public signal runner…</p>
+    <div class="scroll" id="signal-table" hidden><table><thead><tr><th>Market session</th><th>Signal</th><th>IEX close</th></tr></thead><tbody id="signals"></tbody></table></div>
+    <small>Source: <a href="https://doi.org/10.5281/zenodo.19501604">HF Data Library, Ahmed Elkassabgi</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), transformed into illustrative signals. Data provided for free by IEX. See the <a href="https://hfdatalibrary.com/pages/terms">data-use terms</a>. Historical research only.</small>
+  </section>
   <h2 class="replay-title">Sample strategy replay</h2>
   <p class="replay-note">The slider, equity curve, and fills below use bundled synthetic AAPL quotes.</p>
   <section class="panel control" aria-label="Replay settings">
