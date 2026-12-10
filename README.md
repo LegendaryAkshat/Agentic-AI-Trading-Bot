@@ -140,3 +140,27 @@ each order, including partial fills. If a request fails and Alpaca cannot find
 the client ID, the intent stays marked submission_unknown and blocks further
 automatic orders for the symbol. Check the ID in Alpaca before resolving the
 uncertain order. Retain the ledger when restarting the bot.
+
+## Schedule the paper bot on Windows
+
+Put the Alpaca paper key ID, Alpaca paper secret, and OpenAI API key in the
+repo's ignored .env file as APCA_API_KEY_ID, APCA_API_SECRET_KEY, and OPENAI_API_KEY.
+Supply a trained model and an explicit stock allowlist and share target. Train
+with the same feature conventions used here: the latest bid/ask midpoint and
+mean sentiment of the five newest Alpaca stories per symbol from the last 24
+hours. Symbols without stories get a neutral score. Quotes older than five
+minutes are skipped. The default quote feed is IEX.
+
+```powershell
+python scheduled_paper.py --model strategy.json --symbols AAPL --quantity 1 --check
+.\scripts\install-paper-schedule.ps1 -Model strategy.json -Symbols AAPL -Quantity 1 -Submit
+python -m streamlit run dashboard.py -- runtime/alpaca-orders.sqlite3
+```
+
+The example chooses AAPL and one share. Replace these with your own settings.
+The installer checks account and data access before registering a task. Omit
+-Submit for a recurring preview. The task runs every five minutes by default
+while this Windows user is signed in and the machine is available. It reconciles
+outstanding orders even when the market is closed. The task writes its report
+and cycle log to the ignored runtime directory. To remove the task, use
+Unregister-ScheduledTask -TaskName Agentic-AI-Trading-Bot-Paper.
