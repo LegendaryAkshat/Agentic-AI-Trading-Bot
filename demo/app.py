@@ -40,23 +40,26 @@ def curve_for(report, name):
 def equity_chart(report, baseline, fills):
     curve = curve_for(report, "Selected cost")
     curves = pd.concat([curve, curve_for(baseline, "Zero cost")], ignore_index=True)
+    curves["UTC label"] = curves["Time"].dt.strftime("%b %d %H:%M UTC")
     x = alt.X("Time:T", title="Quote time (UTC)", scale=alt.Scale(type="utc"))
     y = alt.Y("Equity:Q", title="Account equity (USD)", scale=alt.Scale(zero=False))
     colors = alt.Scale(domain=["Selected cost", "Zero cost"], range=["#5EEAD4", "#93A7C1"])
     line = alt.Chart(curves).mark_line(point=True, strokeWidth=2.5).encode(
         x=x, y=y, color=alt.Color("Scenario:N", scale=colors, title=None),
-        strokeDash=alt.StrokeDash("Scenario:N", legend=None),
-        tooltip=[alt.Tooltip("Time:T", title="UTC", format="%b %d %H:%M"),
+        strokeDash=alt.StrokeDash("Scenario:N", legend=None, scale=alt.Scale(
+            domain=["Selected cost", "Zero cost"], range=[[1, 0], [5, 4]])),
+        tooltip=[alt.Tooltip("UTC label:N", title="Quote time"),
                  "Scenario:N", alt.Tooltip("Equity:Q", format="$.2f")],
     )
     points = fills.merge(curve, on="Time")
+    points["UTC label"] = points["Time"].dt.strftime("%b %d %H:%M UTC")
     markers = alt.Chart(points).mark_point(filled=True, size=170, opacity=1).encode(
         x=x, y=y,
         shape=alt.Shape("side:N", title="Fill", scale=alt.Scale(
             domain=["BUY", "SELL"], range=["triangle-up", "triangle-down"])),
         color=alt.Color("side:N", title="Fill", scale=alt.Scale(
             domain=["BUY", "SELL"], range=["#60A5FA", "#FB923C"])),
-        tooltip=["side:N", alt.Tooltip("Time:T", title="Fill time (UTC)", format="%b %d %H:%M"),
+        tooltip=["side:N", alt.Tooltip("UTC label:N", title="Fill time"),
                  alt.Tooltip("fill_price:Q", title="Fill price", format="$.2f")],
     )
     return (line + markers).resolve_scale(color="independent").properties(height=350)
