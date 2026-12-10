@@ -4,6 +4,8 @@
 
 Replay synthetic AAPL data and explore simulated fills, signals, and the effect of execution costs.
 
+[![Animated AAPL replay showing the cost slider moving from 0 to 50 bps and the equity curve updating](pictures/demo-cost-replay.gif)](https://lktnbkyimwpwvza8ibwuxe.streamlit.app/)
+
 This research project turns news and Reddit sentiment into trading signals and
 simulates orders locally. Saved sentiment and market prices let you run a full
 paper session without API keys. The report includes signals, fills, cash, open
