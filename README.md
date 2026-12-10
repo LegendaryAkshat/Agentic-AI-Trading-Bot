@@ -1,5 +1,9 @@
 # Agentic AI Trading Bot
 
+**[Live Streamlit demo](https://lktnbkyimwpwvza8ibwuxe.streamlit.app/)**
+
+Replay synthetic AAPL data and explore simulated fills, signals, and the effect of execution costs.
+
 This research project turns news and Reddit sentiment into trading signals and
 simulates orders locally. Saved sentiment and market prices let you run a full
 paper session without API keys. The report includes signals, fills, cash, open
