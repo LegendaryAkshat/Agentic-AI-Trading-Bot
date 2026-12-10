@@ -2,6 +2,9 @@ requests
 feedparser
 praw
 python-dotenv
-openai
+openai>=1
 yfinance
 scikit-learn
+pandas>=2
+xgboost
+streamlit

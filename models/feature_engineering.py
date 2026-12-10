@@ -10,7 +10,6 @@ Feature Engineering for Trading Bot
 import os
 import json
 import pandas as pd
-from sklearn.preprocessing import LabelEncoder
 
 # Paths
 DATA_DIR = "data/processed"
@@ -58,8 +57,10 @@ def load_market_data():
 
 def encode_sentiment(df):
     """Encode sentiment (Positive/Neutral/Negative)."""
-    le = LabelEncoder()
-    df["sentiment_encoded"] = le.fit_transform(df["sentiment"])
+    scores = {"Negative": 0, "Neutral": 1, "Positive": 2}
+    df["sentiment_encoded"] = df["sentiment"].map(scores)
+    if df["sentiment_encoded"].isna().any():
+        raise ValueError("Unrecognized sentiment label")
     return df
 
 
@@ -95,7 +96,7 @@ def build_feature_dataset():
     feature_df = market_df.merge(agg_sentiment, on="ticker", how="left")
 
     # Fill missing sentiment with Neutral (1)
-    feature_df["avg_sentiment"].fillna(1.0, inplace=True)
+    feature_df["avg_sentiment"] = feature_df["avg_sentiment"].fillna(1.0)
 
     return feature_df
 

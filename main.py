@@ -1,27 +1,117 @@
-#Import json library for the output
+"""Run the paper bot or refresh saved sentiment with the OpenAI API."""
+import argparse
+from dataclasses import replace
+from hashlib import sha256
 import json
-from sentiment.llm_analyzer import analyze_dataset
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from paper_trading import read_quotes, simulate
+
+
+def refresh_sentiment():
+    from sentiment.llm_analyzer import analyze_dataset
+
+    for name, fields in (("reddit_posts", ("title", "body")), ("news", ("title", "description"))):
+        posts = json.loads(Path(f"data/raw/{name}.json").read_text(encoding="utf-8"))
+        result = analyze_dataset(posts, text_fields=fields)
+        target = "reddit" if name == "reddit_posts" else name
+        directory = Path("data/processed")
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{target}_with_sentiment.json").write_text(
+            json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+
+
+def publish_report(report, output):
+    payload = json.dumps(report, indent=2) + "\n"
+    if output:
+        output.write_text(payload, encoding="utf-8")
+    else:
+        print(payload, end="")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", nargs="?", default="paper", choices=("paper", "backtest", "sentiment", "broker-status", "broker-order"))
+    parser.add_argument("--input", type=Path, help="Feature CSV. Paper mode builds from saved inputs by default.")
+    parser.add_argument("--output", type=Path, help="Write JSON report to this file instead of stdout")
+    parser.add_argument("--cash", type=Decimal, default=Decimal("10000"))
+    parser.add_argument("--max-position", type=Decimal, default=Decimal("0.10"))
+    parser.add_argument("--cost-bps", type=Decimal, default=Decimal("10"))
+    parser.add_argument("--account-db", type=Path, help="Persist a local paper account in SQLite")
+    parser.add_argument("--model", type=Path, help="Use a trained XGBoost model for signals")
+    parser.add_argument("--symbol")
+    parser.add_argument("--side", choices=("buy", "sell"))
+    parser.add_argument("--quantity", type=int)
+    parser.add_argument("--order-id")
+    args = parser.parse_args()
+    if args.mode.startswith("broker-"):
+        from dotenv import load_dotenv
+        from requests import RequestException
+        from alpaca_paper import AlpacaPaper
+
+        if args.mode == "broker-order" and not all((args.symbol, args.side, args.quantity, args.order_id)):
+            parser.error("broker-order requires --symbol, --side, --quantity and --order-id")
+        try:
+            load_dotenv()
+            broker = AlpacaPaper()
+            result = broker.status() if args.mode == "broker-status" else broker.order(
+                args.symbol.upper(), args.side, args.quantity, args.order_id
+            )
+            publish_report(result, args.output)
+        except (OSError, ValueError, RequestException) as exc:
+            parser.error(str(exc))
+        return
+    if args.account_db and args.mode != "paper":
+        parser.error("--account-db is only supported in paper mode")
+    if args.output and any(args.output.resolve() == p.resolve() for p in
+                           (args.account_db, args.input, args.model) if p):
+        parser.error("--output must differ from the database, input and model paths")
+    if args.mode == "sentiment":
+        refresh_sentiment()
+        return
+    if args.mode == "backtest" and not args.input:
+        parser.error("backtest requires --input with multiple observations per ticker")
+    try:
+        if args.input:
+            quotes = read_quotes(args.input)
+        else:
+            from models.feature_engineering import build_feature_dataset
+            import tempfile
+
+            with tempfile.TemporaryDirectory() as directory:
+                features = Path(directory) / "features.csv"
+                build_feature_dataset().to_csv(features, index=False)
+                quotes = read_quotes(features)
+        if args.mode == "backtest" and len({q.ticker for q in quotes}) == len(quotes):
+            raise ValueError("Backtest requires repeated observations for at least one ticker")
+        if args.mode == "paper" and len({q.ticker for q in quotes}) != len(quotes):
+            raise ValueError("Paper mode expects a single snapshot per ticker. Use backtest for history.")
+        strategy = "sentiment-v1"
+        if args.model:
+            import pandas as pd
+            from models.xgboost_model import predict
+
+            frame = pd.DataFrame({
+                "timestamp": [q.time.isoformat() for q in quotes],
+                "price": [float(q.price) for q in quotes],
+                "avg_sentiment": [float(q.sentiment) for q in quotes],
+            })
+            signals = predict(frame, args.model)
+            quotes = [replace(q, signal=signal) for q, signal in zip(quotes, signals, strict=True)]
+            strategy = sha256(args.model.read_bytes()).hexdigest()
+        settings = (args.cash, args.max_position, args.cost_bps)
+        if args.account_db:
+            from account_store import update_account
+
+            report = update_account(args.account_db, quotes, *settings, strategy)
+        else:
+            report = simulate(quotes, *settings, replay=args.mode == "backtest")
+        publish_report(report, args.output)
+    except (OSError, ValueError, InvalidOperation) as exc:
+        parser.error(str(exc))
+
 
 if __name__ == "__main__":
-    # Load raw Reddit posts
-    with open("data/raw/reddit_posts.json", "r", encoding="utf-8") as f:
-        reddit_posts = json.load(f)
-
-    # Load raw News articles
-    with open("data/raw/news.json", "r", encoding="utf-8") as f:
-        news_articles = json.load(f)
-
-    # Analyze Reddit posts with LLM
-    reddit_with_sentiment = analyze_dataset(reddit_posts, text_fields=("title", "body"))
-
-    # Analyze News articles with LLM
-    news_with_sentiment = analyze_dataset(news_articles, text_fields=("title", "description"))
-
-    # Save to processed folder
-    with open("data/processed/reddit_with_sentiment.json", "w", encoding="utf-8") as f:
-        json.dump(reddit_with_sentiment, f, indent=2, ensure_ascii=False)
-
-    with open("data/processed/news_with_sentiment.json", "w", encoding="utf-8") as f:
-        json.dump(news_with_sentiment, f, indent=2, ensure_ascii=False)
-
-    print("[INFO] Sentiment analysis complete and saved.")
+    main()

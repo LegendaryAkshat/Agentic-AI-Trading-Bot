@@ -8,3 +8,7 @@ __pycache__/
 
 # Ignore virtual environment
 ai-bot-env/
+
+*.sqlite3
+paper-report.json
+broker-report.json

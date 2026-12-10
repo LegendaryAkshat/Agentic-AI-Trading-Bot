@@ -1,112 +1,111 @@
-# 🤖 AI Trading Bot — LLM Agent with Sentiment Analysis
+# Agentic AI Trading Bot
 
-A **production-style, agentic AI trading bot** that combines **LLM reasoning, sentiment analysis, market indicators, and broker APIs** to make and (optionally) execute trading decisions.
+This research project turns news and Reddit sentiment into trading signals and
+simulates orders locally. Saved sentiment and market prices let you run a full
+paper session without API keys. The report includes signals, fills, cash, open
+positions, marked equity, and maximum drawdown.
 
-This repository is designed as a **portfolio / research project** demonstrating full-stack AI/ML engineering also cab be applied by anyone:
+## Run a paper session
 
-- Data ingestion (News, Reddit, Twitter/X, PDFs).
-- LLM reasoning & tool orchestration  
-- Hybrid decision logic (LLM + ML + rules)
-- Backtesting & paper trading  API
-- Execution & monitoring with a Streamlit dashboard
-- Low risk invest 
+From the repository root with Python 3.12:
 
----
+```sh
+python -m pip install pandas
+python main.py --output paper-report.json
+python -m unittest discover -s tests -v
+```
 
-## 📑 Table of Contents
+Runs without an account database start with a fresh account. By default the bot builds features
+from the checked-in JSON files. Pass `--input` to use a feature CSV instead.
+Paper mode expects one observation per ticker and fills orders at that snapshot.
+The saved data is a historical example. The report can be read directly as JSON.
 
-1. [Project Overview](#project-overview)  
-2. [Features](#features) 
-3. [Architecture](#architecture)
-4. [Repo Structure](#repo-structure)
-5. [Quickstart](#quickstart)       
-6. [Configuration & Environment Variables](#configuration--environment-variables) 
-7. [Detailed Components](#detailed-components)  
-   - Ingestion  
-   - LLM Layer & Prompts  
-   - Decision Agent (Tooling)  
-   - Prediction Models / Backtesting  
-   - Execution  
-   - Dashboard & Monitoring  
-8. [Example Prompts & Response Schema](#example-prompts--response-schema)  
-9. [Risk Management & Safety](#risk-management--safety)  
-10. [Deployment Suggestions](#deployment-suggestions)  
-11. [Testing & Evaluation](#testing--evaluation)  
-12. [Contributing](#contributing)  
-13. [License](#license)  
-14. [Acknowledgements](#acknowledgements)  
+The strategy averages per-ticker sentiment on a fixed scale from 0 to 2.
+A score of at least 1.5 signals BUY, a score of at most 0.5 signals SELL, and
+other scores signal HOLD. The simulator uses whole units, buys with available cash,
+and sells existing holdings. Buys are sized against a fraction of marked equity.
+The defaults are 10,000 in cash, a 10% allocation per symbol, and a 10 basis point
+adverse price adjustment on each fill. Set these with `--cash`, `--max-position`,
+and `--cost-bps`. Use inputs denominated in a common currency.
 
----
+## Backtest
 
-## 🏗️ Architecture
+```sh
+python main.py backtest --input history.csv --output backtest-report.json
+```
 
-![Architecture Overview](https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot/blob/master/pictures/Architecture_overview.png?raw=true)
+Provide `ticker,timestamp,price,avg_sentiment` columns with repeated observations
+per ticker. Use ISO 8601 times and scores available at the time of each quote.
+Naive timestamps are interpreted as UTC. A signal fills at the next observation
+for its ticker, with final unfilled signals excluded from trades. Positions
+are valued at the last observed price. Use point-in-time sentiment and prices
+to avoid look-ahead bias. The checked-in snapshot cannot measure historical performance.
 
-**Pipeline Overview:**
+## Refresh the paper inputs
 
-- Multi-source ingestion: Twitter/X, Reddit, News API, earnings PDFs  
-- LLM reasoning: sentiment, structured insights, and decision-making 
-- Decision agent: orchestrates tools, indicators, and ML models  
-- Broker API: executes trades (paper trading recommended)  
-- Backtesting & monitoring via Streamlit dashboard  
+Install the optional API dependencies with `python -m pip install -r requirements.txt`.
+Set `OPENAI_API_KEY`, plus `NEWS_API_KEY` and/or `REDDIT_CLIENT_ID` and
+`REDDIT_CLIENT_SECRET` for the ingestion sources you want to refresh.
 
----
+```sh
+python -m ingestion.news
+python -m ingestion.reddit
+python main.py sentiment
+python -m market.price_fetcher
+python main.py --output paper-report.json
+```
 
-## 📘 Project Overview
+These commands replace the respective saved datasets. Twitter ingestion is a
+standalone utility that writes SQLite data. ## Persistent local account
 
-This project demonstrates an **autonomous trading agent** that:
-- Ingests **news, tweets, Reddit posts, and earnings reports**  
-- Uses an **LLM** for sentiment, summarization, and structured reasoning
-- Invokes **tools** for technical indicators, risk calculation, and position sizing   
-- Makes decisions: `BUY` / `SELL` / `HOLD` + stop-loss/take-profit rules  
-- Optionally executes trades via broker API (paper trading strongly recommended)  
-- Includes **backtesting** and a **dashboard** for visualization  
+```sh
+python main.py --account-db paper.sqlite3 --output paper-report.json
+python main.py --account-db paper.sqlite3 --input next-snapshot.csv
+```
 
-**Goal:** Provide a **clear, modular, and documented** reference for portfolio demonstration and extension.
+Use one snapshot per invocation. New quotes must be later than the latest saved
+timestamp. Identical quotes are idempotent. Edited historical quotes and changes
+to cash, allocation, cost, or model are rejected for an existing account.
+The database stores the quotes, complete trade history, cash and marked holdings.
 
----
+## Alpaca paper account
 
-## 🚀 Features
+Set `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` in your environment or in `.env`.
+The adapter uses the [Alpaca paper endpoint](https://docs.alpaca.markets/us/docs/paper-trading).
+Review local signals before submitting an explicit paper order. Alpaca manages
+its own cash, positions and orders separately from the local SQLite simulator.
 
-- **Multi-source ingestion:** Twitter, Reddit, News API, earnings PDFs
-- **LLM-based analysis:** Sentiment, summarization, reasoning (swap providers easily)
-- **Agent orchestration:** LangChain-style tool pattern for prompting 
-- **Hybrid decision logic:** LLM reasoning + configurable rules + ML models  
-- **Trading support:** Backtesting + paper-trading (Alpaca / Binance adapters) 
-- **Dashboard:** Streamlit visualization for sentiment & trade logs  
-- **DevOps ready:** CI checks, unit tests, Dockerfile examples 
-- **Risk controls:** max position size, configurable limits, circuit breakers  
+```sh
+python main.py broker-status --output broker-report.json
+python main.py broker-order --symbol AAPL --side buy --quantity 1 --order-id demo-001
+```
 
----
+Use a unique client ID for each intended order. If a submission times out, retry
+with the same ID to recover the existing order when Alpaca has accepted it.
+Run broker-status again to refresh order and fill status.
 
-## 📂 Repo Structure
+## XGBoost
 
-Agentic-AI-Trading-Bot/
-│
-├─ ingestion/ # Twitter, Reddit, News, PDFs ingestion
-├─ sentiment/ # LLM-based sentiment & reasoning modules
-├─ models/ # ML models, feature engineering, backtesting
-├─ agents/ # Agent orchestration & tool invocation
-├─ execution/ # Broker adapters (paper/real trading)
-├─ dashboard/ # Streamlit UI
-├─ config/ # Env variables, settings, credentials
-├─ tests/ # Unit tests
-├─ main.py # Entry point (ingestion → analysis → decision)
-├─ requirements.txt # Python dependencies
-└─ README.md
+Install requirements first. Provide a training CSV with `timestamp,price,avg_sentiment,label,label_end`.
+Labels must be SELL, HOLD or BUY and derived from subsequent outcomes.
+Set label_end to the latest timestamp used to calculate each label. Training
+excludes labels reaching the validation period. The supplied snapshot has
+no historical outcome labels, so bring your own historical training data.
 
-## ⚡ Quickstart
+```sh
+python -m models.xgboost_model --mode train --input labeled-history.csv --model strategy.json
+python main.py backtest --input validation-history.csv --model strategy.json
+python main.py --input next-snapshot.csv --model strategy.json --account-db model-paper.sqlite3
+```
 
+Model predictions accept quotes at or after the recorded validation cutoff.
+Use a later independent period to assess performance after selecting a model.
 
+## Dashboard
 
-1. **Clone the repo**
-   ```bash
-   git clone https://github.com/LegendaryAkshat/Agentic-AI-Trading-Bot.git
-   cd Agentic-AI-Trading-Bot-with-L
+```sh
+python -m streamlit run dashboard.py -- paper.sqlite3
+```
 
-
-
-
-
-
-
+Pass a local JSON report, the SQLite account, or the JSON from broker-status as
+the source. The dashboard is read-only. Refresh it after updating the source.

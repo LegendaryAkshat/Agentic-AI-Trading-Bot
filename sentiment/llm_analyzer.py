@@ -1,11 +1,10 @@
-import os
 import json
-import openai
+from openai import OpenAI
 from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
-openai.api_key = os.getenv("OPENAI_API_KEY")
+
 
 def analyze_text(text: str) -> dict:
     """
@@ -29,16 +28,24 @@ def analyze_text(text: str) -> dict:
     }}
     """
 
-    response = openai.ChatCompletion.create(
+    response = OpenAI().chat.completions.create(
         model="gpt-4o-mini",
         messages=[{"role": "user", "content": prompt}],
+        response_format={"type": "json_object"},
         temperature=0
     )
 
     try:
-        result = json.loads(response["choices"][0]["message"]["content"].strip())
-    except Exception:
-        result = {"sentiment": "Neutral", "tickers": []}
+        result = json.loads(response.choices[0].message.content)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid sentiment response") from exc
+    if (
+        not isinstance(result, dict)
+        or result.get("sentiment") not in ("Positive", "Negative", "Neutral")
+        or not isinstance(result.get("tickers"), list)
+        or not all(isinstance(ticker, str) for ticker in result["tickers"])
+    ):
+        raise ValueError("Invalid sentiment fields in API response")
 
     return result
 
