@@ -45,7 +45,7 @@ def model_signals(quotes, model):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", nargs="?", default="paper", choices=("paper", "backtest", "sentiment", "broker-status", "broker-order", "broker-run"))
+    parser.add_argument("mode", nargs="?", default="paper", choices=("paper", "backtest", "sentiment", "broker-status", "broker-order", "broker-run", "broker-sync"))
     parser.add_argument("--input", type=Path, help="Feature CSV. Paper mode builds from saved inputs by default.")
     parser.add_argument("--output", type=Path, help="Write JSON report to this file instead of stdout")
     parser.add_argument("--cash", type=Decimal, default=Decimal("10000"))
@@ -59,6 +59,7 @@ def main():
     parser.add_argument("--order-id")
     parser.add_argument("--allow-symbol", action="append", default=[])
     parser.add_argument("--max-age-seconds", type=int, default=300)
+    parser.add_argument("--broker-db", type=Path, default=Path("alpaca-orders.sqlite3"))
     parser.add_argument("--submit", action="store_true", help="Submit strategy orders to Alpaca paper")
     args = parser.parse_args()
     if args.mode.startswith("broker-"):
@@ -73,17 +74,37 @@ def main():
         try:
             load_dotenv()
             broker = AlpacaPaper()
+            if args.mode in ("broker-run", "broker-sync") and args.output and any(
+                args.output.resolve() == path.resolve()
+                for path in (args.broker_db, args.input, args.model) if path
+            ):
+                raise ValueError("--output must differ from the ledger, input and model paths")
             if args.mode == "broker-run":
                 from alpaca_strategy import execute_signals
 
                 quotes = read_quotes(args.input)
                 if len({q.ticker for q in quotes}) != len(quotes):
                     raise ValueError("broker-run requires a single current quote per ticker")
+                account = broker.request("GET", "/account")
+                ledger = None
+                if args.submit:
+                    from broker_ledger import OrderLedger
+
+                    ledger = OrderLedger(args.broker_db, broker, account["id"])
+                    ledger.sync()
                 result = {"mode": "alpaca-strategy", "decisions": execute_signals(
                     broker, quotes, model_signals(quotes, args.model),
                     {symbol.upper() for symbol in args.allow_symbol}, args.quantity,
-                    args.max_age_seconds, submit=args.submit
+                    args.max_age_seconds, submit=args.submit, ledger=ledger, account=account
                 )}
+                if ledger is not None:
+                    result["orders"] = ledger.sync()
+            elif args.mode == "broker-sync":
+                from broker_ledger import OrderLedger
+
+                account = broker.request("GET", "/account")
+                result = {"mode": "alpaca-strategy",
+                          "orders": OrderLedger(args.broker_db, broker, account["id"]).sync()}
             elif args.mode == "broker-status":
                 result = broker.status()
             else:

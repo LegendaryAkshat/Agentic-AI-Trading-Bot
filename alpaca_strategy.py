@@ -5,11 +5,14 @@ from hashlib import sha256
 import re
 
 
-def execute_signals(broker, quotes, signals, allowed, quantity, max_age, *, submit):
+def execute_signals(broker, quotes, signals, allowed, quantity, max_age, *, submit, ledger=None, account=None):
     """BUY targets a fixed long position; SELL closes up to the configured quantity."""
     if quantity < 1 or max_age < 1 or not allowed:
         raise ValueError("Provide an allowlist, positive quantity and maximum quote age")
-    account = broker.request("GET", "/account")
+    if submit and ledger is None:
+        raise ValueError("Submission requires an order ledger")
+    if account is None:
+        account = broker.request("GET", "/account")
     if account.get("trading_blocked"):
         raise ValueError("Alpaca has blocked trading on this account")
     market_open = broker.request("GET", "/clock")["is_open"]
@@ -46,9 +49,13 @@ def execute_signals(broker, quotes, signals, allowed, quantity, max_age, *, subm
         order_id = "ml-" + sha256(f"{symbol}|{quote.time.isoformat()}".encode()).hexdigest()[:40]
         row.update(side=side, quantity=size, client_order_id=order_id)
         if submit:
+            if not ledger.reserve(row):
+                row["result"] = "already recorded or awaiting reconciliation"
+                continue
             existing = broker.request("GET", "/orders:by_client_order_id", missing_ok=True,
                                       params={"client_order_id": order_id})
             row["order"] = existing if existing is not None else broker.order(symbol, side, size, order_id)
+            ledger.update(order_id, row["order"])
             row["result"] = "order recorded"
         else:
             row["result"] = "preview"
