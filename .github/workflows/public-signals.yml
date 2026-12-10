@@ -11,6 +11,7 @@ concurrency:
 jobs:
   evaluate:
     runs-on: ubuntu-latest
+    environment: HF_DATA_API_KEY
     env:
       HF_DATA_API_KEY: ${{ secrets.HF_DATA_API_KEY }}
     steps:

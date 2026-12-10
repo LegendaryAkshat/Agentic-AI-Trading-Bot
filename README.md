@@ -215,7 +215,7 @@ incumbent model.
 GitHub Pages reads the latest successful historical-data evaluation from the
 public-signals branch. To activate the daily workflow, create a verified
 [HF Data Library API key](https://hfdatalibrary.com/pages/api), then add it in
-GitHub under Settings → Secrets and variables → Actions as HF_DATA_API_KEY.
+the GitHub environment named HF_DATA_API_KEY as an environment secret with the same name.
 Run **Public AAPL signals** once manually to check the setup. The workflow
 publishes a timestamp and a 20-session educational signal log. It uses a
 ±0.5% threshold against the prior five-session average and does not place
