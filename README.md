@@ -1,10 +1,10 @@
 # Agentic AI Trading Bot
 
-**[Live Streamlit demo](https://lktnbkyimwpwvza8ibwuxe.streamlit.app/)**
+**[Live demo on GitHub Pages](https://legendaryakshat.github.io/Agentic-AI-Trading-Bot/)** · [Streamlit version](https://lktnbkyimwpwvza8ibwuxe.streamlit.app/)
 
 Replay synthetic AAPL data and explore simulated fills, signals, and the effect of execution costs.
 
-[![Animated AAPL replay showing the cost slider moving from 0 to 50 bps and the equity curve updating](pictures/demo-cost-replay.gif)](https://lktnbkyimwpwvza8ibwuxe.streamlit.app/)
+[![Animated AAPL replay showing the cost slider moving from 0 to 50 bps and the equity curve updating](pictures/demo-cost-replay.gif)](https://legendaryakshat.github.io/Agentic-AI-Trading-Bot/)
 
 This research project turns news and Reddit sentiment into trading signals and
 simulates orders locally. Saved sentiment and market prices let you run a full
