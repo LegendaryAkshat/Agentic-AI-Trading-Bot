@@ -18,17 +18,52 @@ st.button("Refresh")
 try:
     if path.suffix == ".sqlite3":
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-            row = db.execute("SELECT report FROM account WHERE id=1").fetchone()
-        if not row:
+            ledger = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='broker_orders'"
+            ).fetchone()
+            if not ledger:
+                row = db.execute("SELECT report FROM account WHERE id=1").fetchone()
+        if ledger:
+            from broker_ledger import read_orders
+
+            report = {"mode": "alpaca-strategy", "orders": read_orders(path)}
+        elif row:
+            report = json.loads(row[0])
+        else:
             raise ValueError("The account has no saved session")
-        report = json.loads(row[0])
     else:
         report = json.loads(path.read_text(encoding="utf-8-sig"))
 except (OSError, sqlite3.Error, ValueError) as exc:
     st.error(str(exc))
     st.stop()
 
-if report["mode"] == "alpaca-paper":
+if report["mode"] == "alpaca-strategy":
+    orders, fills, signals = st.tabs(["Tracked orders", "Fills", "Signals"])
+    rows = report.get("orders", [])
+    if rows:
+        orders.dataframe(rows, hide_index=True)
+        fill_rows = [
+            {label: row.get(key) for label, key in (
+                ("Symbol", "symbol"), ("Side", "side"), ("Status", "status"),
+                ("Filled shares", "filled_quantity"), ("Average price", "average_fill_price"),
+                ("Filled at", "filled_at"), ("Last checked", "updated_at"),
+                ("Client order ID", "client_order_id"),
+            )}
+            for row in rows if float(row["filled_quantity"]) > 0
+        ]
+        if fill_rows:
+            fills.dataframe(fill_rows, hide_index=True)
+        else:
+            fills.info("No fills recorded yet.")
+    else:
+        orders.info("No orders recorded yet.")
+        fills.info("No fills recorded yet.")
+    if report.get("decisions"):
+        signals.dataframe([{k: v for k, v in row.items() if k != "order"}
+                           for row in report["decisions"]], hide_index=True)
+    else:
+        signals.info("Open a broker-run JSON report to see the full signal decisions.")
+elif report["mode"] == "alpaca-paper":
     account = report["account"]
     for column, label, field in zip(st.columns(3), ("Equity", "Cash", "Buying power"),
                                     ("equity", "cash", "buying_power")):

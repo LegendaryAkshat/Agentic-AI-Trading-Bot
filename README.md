@@ -109,3 +109,34 @@ python -m streamlit run dashboard.py -- paper.sqlite3
 
 Pass a local JSON report, the SQLite account, or the JSON from broker-status as
 the source. The dashboard is read-only. Refresh it after updating the source.
+
+## Run XGBoost against Alpaca paper
+
+Train a model as described above and supply a current feature snapshot. Quote
+timestamps must be UTC or include an offset. Use the actual quote timestamp.
+Each run evaluates the allowlisted US equities. BUY targets the configured
+whole-share position, SELL reduces existing long holdings by up to that
+quantity, and HOLD leaves the position alone. The bot skips closed sessions,
+stale quotes, and symbols with open orders. Alpaca controls the actual fills.
+
+Preview the next cycle, then add --submit to enable automatic paper orders:
+
+```powershell
+python main.py broker-run --model strategy.json --input current.csv --allow-symbol AAPL --quantity 2
+python main.py broker-run --model strategy.json --input current.csv --allow-symbol AAPL --quantity 2 --submit --output broker-report.json
+python main.py broker-sync
+python -m streamlit run dashboard.py -- alpaca-orders.sqlite3
+```
+
+Repeat --allow-symbol for additional symbols. Use --broker-db to select a
+different order ledger. To operate continuously, invoke broker-run with
+--submit from a scheduler after your data feed refreshes current.csv. Each
+cycle reconciles outstanding orders before evaluating signals. Run broker-sync
+on its own to poll fills without evaluating or submitting orders, including
+outside the trading session. Refresh the dashboard to read the updated ledger.
+
+The ledger displays cumulative filled shares and average execution price for
+each order, including partial fills. If a request fails and Alpaca cannot find
+the client ID, the intent stays marked submission_unknown and blocks further
+automatic orders for the symbol. Check the ID in Alpaca before resolving the
+uncertain order. Retain the ledger when restarting the bot.
