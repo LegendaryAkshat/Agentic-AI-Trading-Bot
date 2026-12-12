@@ -1,84 +1,85 @@
-"""Generate a display-only AAPL signal log from licensed historical bars."""
-import csv
-from datetime import date, datetime, timezone
-from decimal import Decimal
-import io
+"""Validate the public schema on both sides of the publication boundary."""
+from datetime import datetime, timezone, timedelta
 import json
+import math
 import os
 from pathlib import Path
-from urllib.error import URLError
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+import re
+import subprocess
+import sys
 
-HOST = "api.hfdatalibrary.com"
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
+REPO = "LegendaryAkshat/Agentic-AI-Trading-Bot"
 
 
-class ArchiveError(ValueError):
-    pass
+def check(ok):
+    if not ok:
+        raise ValueError("Invalid or stale research snapshot")
 
 
-def get(url, headers=None):
-    parts = urlsplit(url)
-    if parts.scheme != "https" or parts.netloc != HOST:
-        raise ArchiveError("Unexpected archive download host")
-    try:
-        with build_opener(NoRedirect()).open(Request(url, headers=headers or {}), timeout=60) as response:
-            return response.read()
-    except URLError as exc:
-        raise ArchiveError(f"Archive request failed ({getattr(exc, 'code', 'network error')})") from None
+def fields(row, names):
+    check(set(row) == set(names.split()))
 
 
-def signals(csv_text):
-    rows = csv.DictReader(io.StringIO(csv_text))
-    closes = {}
-    for row in rows:
-        fields = {name.strip().lower(): value for name, value in row.items()}
-        stamp = fields.get("date") or fields.get("datetime") or fields.get("timestamp")
-        day = date.fromisoformat(stamp[:10])
-        close = Decimal(fields["close"])
-        if not close.is_finite() or close <= 0 or day in closes:
-            raise ValueError("Invalid or repeated daily bar")
-        if day < datetime.now(timezone.utc).date():
-            closes[day] = close
-    recent = sorted(closes.items())[-25:]
-    if len(recent) < 6:
-        raise ValueError("Need six completed daily bars")
-    output = []
-    for index in range(5, len(recent)):
-        day, close = recent[index]
-        average = sum(price for _, price in recent[index - 5:index]) / 5
-        change = close / average - 1
-        signal = "BUY" if change >= Decimal(".005") else "SELL" if change <= Decimal("-.005") else "HOLD"
-        output.append({"session": day.isoformat(), "signal": signal, "close": str(close)})
-    return list(reversed(output))
+def number(value):
+    return type(value) in (int, float) and math.isfinite(value)
 
 
-def main():
-    key = os.getenv("HF_DATA_API_KEY")
-    if not key:
-        raise SystemExit("Set HF_DATA_API_KEY to enable the public signal runner")
-    stage = "requesting the download token"
-    try:
-        token = json.loads(get(
-            f"https://{HOST}/v1/download-token/AAPL?timeframe=daily&format=csv&version=clean",
-            {"X-API-Key": key},
-        ))
-        stage = "downloading the archive"
-        archive = get(token["url"])
-        stage = "reading daily bars"
-        rows = signals(archive.decode("utf-8-sig"))
-        output = {"symbol": "AAPL", "last_run_utc": datetime.now(timezone.utc).isoformat(), "signals": rows}
-        Path("public-signals.json").write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
-    except ArchiveError as exc:
-        raise SystemExit(f"AAPL archive failed while {stage}: {exc}") from None
-    except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
-        raise SystemExit(f"AAPL archive failed while {stage}: {type(exc).__name__}") from None
+def stamp(value):
+    dt = datetime.fromisoformat(value)
+    check(dt.tzinfo is not None)
+    return dt
+
+
+def validate(data, fresh=True):
+    fields(data, "symbol model signals orders sessions folds ranges last_run_utc")
+    check(data["symbol"] == "AAPL" and re.fullmatch("[0-9a-f]{12}", data["model"]))
+    run = stamp(data["last_run_utc"])
+    if fresh:
+        check(timedelta(0) <= datetime.now(timezone.utc) - run < timedelta(hours=26))
+    previous = run - timedelta(days=60)
+    check(2 <= len(data["signals"]) <= 240)
+    for row in data["signals"]:
+        fields(row, "time signal sentiment probabilities shap")
+        t = stamp(row["time"])
+        check(previous < t <= run)
+        previous = t
+        p = row["probabilities"]
+        check(len(p) == 3 and all(number(v) and 0 <= v <= 1 for v in p) and abs(sum(p)-1) < .00001)
+        check(row["signal"] == ["SELL", "HOLD", "BUY"][p.index(max(p))])
+        check(len(row["shap"]) == 2 and all(map(number, row["shap"])))
+        check(number(row["sentiment"]) and 0 <= row["sentiment"] <= 2)
+    check(run - previous < timedelta(days=4))
+    for row in data["orders"]:
+        fields(row, "time signal status quantity filled fillTime")
+        check(row["signal"] in ("BUY", "SELL") and row["status"] in
+              "new accepted pending_new filled partially_filled replaced canceled expired rejected pending_cancel pending_replace done_for_day stopped suspended calculated accepted_for_bidding submission_unknown".split())
+        check(stamp(row["time"]) <= run and (not row["fillTime"] or stamp(row["fillTime"]) <= run))
+        check(number(row["quantity"]) and number(row["filled"]) and 0 <= row["filled"] <= row["quantity"])
+    check(data["sessions"] and all(stamp(a) < stamp(b) for a, b in data["sessions"]))
+    check(len(data["folds"]) == 4 and data["ranges"])
+    for row in data["folds"]:
+        fields(row, "start n f1")
+        check(datetime.fromisoformat(row["start"]) and number(row["n"]) and 0 <= row["f1"] <= 1)
+    for row in data["ranges"]:
+        fields(row, "start n accuracy scored fills realized drawdown curve")
+        check(datetime.fromisoformat(row["start"]) and all(number(row[k]) for k in "n scored fills realized drawdown".split()))
+        check(row["accuracy"] is None or 0 <= row["accuracy"] <= 1)
+        check(row["curve"] and all(number(a) and number(b) for a, b in row["curve"]))
 
 
 if __name__ == "__main__":
-    main()
+    target = Path("public-signals.json")
+    if "--dispatch" in sys.argv:
+        raw = Path("runtime/research.json").read_text()
+        validate(json.loads(raw))
+        subprocess.run(["gh", "workflow", "run", "public-signals.yml", "--repo", REPO,
+                        "--ref", "main", "--json"], input=json.dumps({"snapshot": raw}),
+                       text=True, check=True)
+    else:
+        raw = os.getenv("SNAPSHOT") or target.read_text()
+        snapshot = json.loads(raw)
+        validate(snapshot)
+        if target.exists():
+            old = json.loads(target.read_text())
+            check(stamp(old["last_run_utc"]) <= stamp(snapshot["last_run_utc"]))
+        target.write_text(json.dumps(snapshot, allow_nan=False, separators=(",", ":")))

@@ -1,8 +1,13 @@
 name: Public AAPL signals
 on:
   workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Validated public model output (leave blank to check the published feed)
+        required: false
+        type: string
   schedule:
-    - cron: "23 3 * * 2-6"
+    - cron: "42 12 * * *"
 permissions:
   contents: write
 concurrency:
@@ -11,25 +16,29 @@ concurrency:
 jobs:
   evaluate:
     runs-on: ubuntu-latest
-    environment: HF_DATA_API_KEY
-    env:
-      HF_DATA_API_KEY: ${{ secrets.HF_DATA_API_KEY }}
+    if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
-      - name: Evaluate the latest completed archive sessions
-        if: env.HF_DATA_API_KEY != '' || github.event_name == 'workflow_dispatch'
+      - name: Read the last successful publication
+        run: |
+          if git ls-remote --exit-code origin refs/heads/public-signals; then
+            git fetch origin refs/heads/public-signals
+            git show FETCH_HEAD:public-signals.json > public-signals.json
+          fi
+      - name: Validate freshness, model output and public fields
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
         run: python scripts/public_signals.py
-      - name: Publish the public snapshot
-        if: env.HF_DATA_API_KEY != ''
-        shell: bash
+      - name: Publish validated results
+        if: inputs.snapshot != ''
         run: |
           set -euo pipefail
           tree=$(printf '100644 blob %s\tpublic-signals.json\n' "$(git hash-object -w public-signals.json)" | git mktree)
           parent=()
-          if git fetch origin refs/heads/public-signals; then
+          if git rev-parse --verify FETCH_HEAD >/dev/null 2>&1 && git ls-remote --exit-code origin refs/heads/public-signals; then
             parent=(-p FETCH_HEAD)
           fi
           git config user.name LegendaryAkshat
           git config user.email 47733840+LegendaryAkshat@users.noreply.github.com
-          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Update public AAPL signal snapshot")
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Refresh AAPL XGBoost research results")
           git push origin "$commit:refs/heads/public-signals"
