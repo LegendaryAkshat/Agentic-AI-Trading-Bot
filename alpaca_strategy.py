@@ -5,7 +5,8 @@ from hashlib import sha256
 import re
 
 
-def execute_signals(broker, quotes, signals, allowed, quantity, max_age, *, submit, ledger=None, account=None):
+def execute_signals(broker, quotes, signals, allowed, quantity, max_age, *, submit, ledger=None, account=None,
+                    buy_block=None):
     """BUY targets a fixed long position; SELL closes up to the configured quantity."""
     if quantity < 1 or max_age < 1 or not allowed:
         raise ValueError("Provide an allowlist, positive quantity and maximum quote age")
@@ -32,6 +33,9 @@ def execute_signals(broker, quotes, signals, allowed, quantity, max_age, *, subm
             continue
         if signal == "HOLD" or not market_open:
             row["result"] = "hold" if signal == "HOLD" else "market closed"
+            continue
+        if signal == "BUY" and buy_block:
+            row["result"] = buy_block
             continue
         asset = broker.request("GET", f"/assets/{symbol}")
         if asset.get("class") != "us_equity" or not asset.get("tradable"):

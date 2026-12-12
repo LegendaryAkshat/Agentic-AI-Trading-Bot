@@ -1,5 +1,6 @@
 """Refresh inputs, evaluate the model and reconcile one scheduled paper cycle."""
 import argparse
+from decimal import Decimal, InvalidOperation
 from contextlib import closing
 import json
 import logging
@@ -17,19 +18,42 @@ from market.alpaca_refresh import refresh_quotes
 from sentiment.providers import scorer_for
 
 
+def risk_state(account, path):
+    """Measure account-wide loss and persistent peak drawdown without placing orders."""
+    try:
+        current = Decimal(str(account["equity"]))
+        prior = Decimal(str(account["last_equity"]))
+        if not all(v.is_finite() and v > 0 for v in (current, prior)):
+            raise ValueError
+    except (KeyError, InvalidOperation, ValueError):
+        return {"block": "equity unavailable"}
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS peaks (account TEXT PRIMARY KEY, equity TEXT)")
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT equity FROM peaks WHERE account=?", (account["id"],)).fetchone()
+        peak = max(current, prior, Decimal(row[0]) if row else prior)
+        db.execute("INSERT OR REPLACE INTO peaks VALUES (?,?)", (account["id"], str(peak)))
+    loss = (1 - current / prior) * 100
+    drawdown = (1 - current / peak) * 100
+    block = "daily loss limit" if loss >= 2 else "drawdown limit" if drawdown >= 5 else None
+    return {"block": block, "loss_pct": float(loss), "drawdown_pct": float(drawdown)}
+
+
 def cycle(args, broker, score):
     account = broker.request("GET", "/account")
     if account.get("trading_blocked"):
         raise ValueError("Alpaca has blocked trading on this account")
     ledger = OrderLedger(args.directory / "alpaca-orders.sqlite3", broker, account["id"])
     report = {"mode": "alpaca-strategy", "orders": ledger.sync(), "decisions": []}
+    report["risk"] = risk_state(account, args.directory / "risk.sqlite3")
     if not broker.request("GET", "/clock")["is_open"] and not args.check:
         return report
     quotes = refresh_quotes(broker.headers, set(args.symbols), score, feed=args.feed)
     if quotes:
         report["decisions"] = execute_signals(
             broker, quotes, model_signals(quotes, args.model), set(args.symbols),
-            args.quantity, 300, submit=args.submit, ledger=ledger, account=account
+            args.quantity, 300, submit=args.submit, ledger=ledger, account=account,
+            buy_block=report["risk"]["block"]
         )
         report["orders"] = ledger.sync()
     elif args.check:

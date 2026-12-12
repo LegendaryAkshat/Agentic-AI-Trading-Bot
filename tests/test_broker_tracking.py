@@ -11,6 +11,19 @@ from paper_trading import Quote
 
 
 class BrokerTrackingTests(unittest.TestCase):
+    def test_account_loss_and_persistent_drawdown(self):
+        from scheduled_paper import risk_state
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "risk.sqlite3"
+            account = {"id": "a", "last_equity": "100", "equity": "98"}
+            self.assertEqual(risk_state(account, path)["block"], "daily loss limit")
+            account.update(last_equity="95", equity="95")
+            self.assertEqual(risk_state(account, path)["block"], "drawdown limit")
+            account.update(id="b")
+            self.assertIsNone(risk_state(account, path)["block"])
+            account.update(equity="NaN")
+            self.assertEqual(risk_state(account, path)["block"], "equity unavailable")
+
     def test_lost_submission_response_is_reconciled_without_resubmission(self):
         broker = Mock()
         responses = {
