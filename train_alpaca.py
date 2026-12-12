@@ -30,7 +30,7 @@ def pages(headers, path, params):
         params = {**params, "page_token": token}
 
 
-def build_rows(bars, news, score_article, threshold):
+def build_rows(bars, news, score_article, threshold, *, include_unlabeled=False):
     @lru_cache(maxsize=None)
     def score(headline, summary):
         label = score_article(f"{headline}\n{summary}")["sentiment"]
@@ -42,17 +42,19 @@ def build_rows(bars, news, score_article, threshold):
         ((datetime.fromisoformat(article["updated_at"]), article) for article in news),
         key=lambda pair: pair[0], reverse=True
     )
-    for (time, price), (end, future) in zip(prices, prices[1:]):
-        if end - time != hour:
+    for i, (time, price) in enumerate(prices):
+        end, future = prices[i + 1] if i + 1 < len(prices) else (None, None)
+        known = end == time + hour
+        if not known and not include_unlabeled:
             continue
         recent = [(article["headline"], article.get("summary") or "") for updated, article in articles
                   if time - timedelta(hours=24) <= updated <= time][:5]
         values = [score(*article) for article in recent]
-        change = future / price - 1
+        change = future / price - 1 if known else 0
         label = "BUY" if change > threshold else "SELL" if change < -threshold else "HOLD"
         yield {"timestamp": time.isoformat(), "price": price,
                "avg_sentiment": sum(values) / len(values) if values else 1,
-               "label": label, "label_end": end.isoformat()}
+               "label": label if known else None, "label_end": end.isoformat() if known else None}
 
 
 def main():
